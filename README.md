@@ -35,3 +35,4 @@ Add data access to whether conditions, environmental data, Wikidata images and a
 venv aktivieren auf Mac: source .venv/bin/activate
 lokal ausführen: python -m src.main
 mit streamlit starten: python -m streamlit run app.py
+

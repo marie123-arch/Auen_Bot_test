@@ -1,20 +1,24 @@
 import streamlit as st
-
 from src.data_loader import KnowledgeBase
 from src.bot import AuenBot
-import streamlit as st
+from src.rag_chat import RagAnswerer
+from src.rag_index import build_rag_index
 import hmac
 
 st.set_page_config(page_title="AuenBot", page_icon="🌿")
 
+# Lade Bots (RAG und deterministisch)
 @st.cache_resource
-def load_bot():
+def load_bots():
     kb = KnowledgeBase.load()
-    bot = AuenBot(kb)
-    return bot
+    det_bot = AuenBot(kb)
+    build_rag_index()  # baut falls nicht vorhanden
+    rag = RagAnswerer(llm_model="qwen2.5:3b")
+    return det_bot, rag
 
+det_bot, rag = load_bots()  # Lade Bots
 
-
+# Passwort-Check für sicheren Zugang
 def check_password() -> bool:
     """Simple password gate using st.secrets['APP_PASSWORD']."""
     if "auth" not in st.session_state:
@@ -24,7 +28,6 @@ def check_password() -> bool:
         return True
 
     st.title("🔒 AuenBot Login")
-
     pwd = st.text_input("Passwort", type="password")
 
     if st.button("Login"):
@@ -40,11 +43,8 @@ def check_password() -> bool:
 if not check_password():
     st.stop()
 
-bot = load_bot()
-
-if st.sidebar.button("Logout"):
-    st.session_state.auth = False
-    st.rerun()
+# Modus-Checkbox für RAG-Chatbot
+use_rag = st.sidebar.checkbox("Redegewandt (RAG + LLM)", value=True)
 
 st.title("🌿 AuenBot")
 st.caption("Frage mich zu Tieren & Pflanzen – z.B. „Habitat der Blauschwarzen Holzbiene“.")
@@ -59,14 +59,25 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
+# Eingabe des Benutzers
 prompt = st.chat_input("Schreib deine Frage hier …")
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
 
-    reply = bot.answer(prompt)
+    # Antwort generieren je nach Modus (RAG oder deterministisch)
+    if use_rag:
+        reply = rag.answer(prompt)
+    else:
+        reply = det_bot.answer(prompt)
 
+    # Antwort hinzufügen und anzeigen
     st.session_state.messages.append({"role": "assistant", "content": reply})
     with st.chat_message("assistant"):
         st.markdown(reply)
+
+# Logout-Button
+if st.sidebar.button("Logout"):
+    st.session_state.auth = False
+    st.rerun()
